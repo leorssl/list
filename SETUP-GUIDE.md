@@ -40,7 +40,7 @@ It now looks and opens like a real app — full screen, custom icon, no browser 
 ## How reminders actually work (the honest version)
 
 - **Push notifications** arrive through ntfy even when your list app is closed. One limit: the free ntfy server can only schedule pushes up to **3 days ahead**. For reminders further out, the app quietly re-schedules the push the next time you open it within the 3-day window — so if you open the app every couple of days (you will — it's your to-do list), everything fires on time.
-- **Email**: "Email my work address" and "Email me a copy" open a pre-filled email — you just tap Send. (A website can't silently send email on its own; this is the no-setup, no-server way.)
+- **Email**: "Send it now" options open a pre-filled email in Gmail (or Apple Mail — switch in ⚙︎ settings) and you tap Send. **Scheduled** emails ("Schedule it" for work items, "Email at reminder time" for reminders) send themselves via ntfy's email bridge — no tap needed. Notes on those: they arrive *from* ntfy.sh, so mark the first one "not spam"; they follow the same 3-day scheduling window as push; and the free server only allows a handful of emails per day.
 - **In-app**: overdue items turn red, due reminders show in an orange banner with snooze buttons (+1h / tomorrow), and the app icon shows a badge count of overdue items.
 - **SMS** isn't possible from a web app without a paid service, so it's not included.
 
