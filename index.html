@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>Leor's List</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leor's List">
+<meta name="theme-color" content="#101418" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f4f8" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #f2f4f8;
+    --card: #ffffff;
+    --text: #1a1d21;
+    --muted: #7a8291;
+    --line: rgba(0,0,0,0.07);
+    --accent: #4f7df9;
+    --accent-soft: rgba(79,125,249,0.12);
+    --work: #4f7df9;
+    --personal: #10b47f;
+    --pack: #b06ee8;
+    --danger: #e5484d;
+    --warn: #e79008;
+    --sheet: #ffffff;
+    --chip: #e9edf4;
+    --shadow: 0 1px 2px rgba(20,30,50,0.06), 0 8px 24px rgba(20,30,50,0.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101418;
+      --card: #1b2129;
+      --text: #eef1f5;
+      --muted: #8b94a3;
+      --line: rgba(255,255,255,0.08);
+      --accent: #6a93ff;
+      --accent-soft: rgba(106,147,255,0.16);
+      --work: #6a93ff;
+      --personal: #2ecc9a;
+      --pack: #c58bf2;
+      --danger: #ff6369;
+      --warn: #f5a623;
+      --sheet: #1e242d;
+      --chip: #2a323d;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.35);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    min-height: 100vh;
+  }
+  .app-header {
+    padding: calc(14px + env(safe-area-inset-top)) 20px 6px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+  }
+  .app-header h1 { font-size: 30px; margin: 0; letter-spacing: -0.5px; }
+  .app-header .date { color: var(--muted); font-size: 14px; margin-top: 3px; }
+  .icon-btn {
+    background: var(--card); border: none; color: var(--muted);
+    width: 40px; height: 40px; border-radius: 14px; font-size: 19px;
+    box-shadow: var(--shadow); cursor: pointer; flex: none;
+  }
+  .filters { display: flex; gap: 8px; padding: 12px 20px 4px; overflow-x: auto; }
+  .filter-chip {
+    border: none; background: var(--chip); color: var(--muted);
+    padding: 7px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+  }
+  .filter-chip.active { background: var(--text); color: var(--bg); }
+
+  main { padding: 8px 16px 0; }
+  .section-label {
+    font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin: 18px 6px 8px; display: flex; align-items: center; gap: 6px;
+  }
+  .section-label.overdue { color: var(--danger); }
+  .section-label.today { color: var(--warn); }
+
+  .task-card {
+    background: var(--card); border-radius: 18px; box-shadow: var(--shadow);
+    display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+    margin-bottom: 10px; transition: transform 0.35s ease, opacity 0.35s ease;
+  }
+  .task-card.leaving { transform: translateX(60px); opacity: 0; }
+  .check-circle {
+    width: 34px; height: 34px; min-width: 34px; border-radius: 50%;
+    border: 2.5px solid var(--muted); background: transparent;
+    cursor: pointer; position: relative; transition: all 0.18s ease;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .check-circle.work { border-color: var(--work); }
+  .check-circle.personal { border-color: var(--personal); }
+  .check-circle.checked { background: var(--personal); border-color: var(--personal); animation: pop 0.3s ease; }
+  .check-circle.checked.work { background: var(--work); border-color: var(--work); }
+  .check-circle.checked::after {
+    content: ""; width: 9px; height: 15px;
+    border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg) translate(-1px,-2px);
+  }
+  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.25)} 100%{transform:scale(1)} }
+
+  .task-body { flex: 1; min-width: 0; }
+  .task-text { font-size: 16.5px; font-weight: 500; line-height: 1.3; word-wrap: break-word; }
+  .task-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; align-items: center; }
+  .pill {
+    font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  }
+  .pill.work { background: rgba(79,125,249,0.14); color: var(--work); }
+  .pill.personal { background: rgba(16,180,127,0.14); color: var(--personal); }
+  .pill.bring { background: rgba(231,144,8,0.15); color: var(--warn); }
+  .pill.due { background: var(--chip); color: var(--muted); }
+  .pill.due.overdue { background: rgba(229,72,77,0.14); color: var(--danger); }
+  .pill.due.today { background: rgba(231,144,8,0.15); color: var(--warn); }
+  .pill.bell { background: var(--accent-soft); color: var(--accent); }
+  .task-kebab {
+    background: none; border: none; color: var(--muted); font-size: 18px;
+    padding: 6px 2px; cursor: pointer; flex: none;
+  }
+
+  .empty {
+    text-align: center; color: var(--muted); padding: 60px 30px; font-size: 15.5px; line-height: 1.6;
+  }
+  .empty .big { font-size: 44px; margin-bottom: 10px; }
+
+  /* due-now banner */
+  .due-banner {
+    background: linear-gradient(135deg, #ff9d42, #ff5f6d); color: #fff;
+    border-radius: 18px; padding: 14px 16px; margin: 12px 0 4px; box-shadow: var(--shadow);
+  }
+  .due-banner h3 { margin: 0 0 8px; font-size: 15px; }
+  .due-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.25); }
+  .due-item span { flex: 1; font-size: 14.5px; font-weight: 600; }
+  .due-item button {
+    border: none; border-radius: 999px; padding: 6px 11px; font-size: 12.5px; font-weight: 700;
+    background: rgba(255,255,255,0.25); color: #fff; cursor: pointer;
+  }
+
+  /* bottom nav */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border-top: 1px solid var(--line);
+    display: flex; justify-content: space-around; align-items: center;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); z-index: 40;
+  }
+  .nav-btn {
+    background: none; border: none; color: var(--muted); font-size: 11px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    padding: 4px 14px; border-radius: 12px;
+  }
+  .nav-btn .ni { font-size: 21px; }
+  .nav-btn.active { color: var(--accent); }
+  .fab {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: linear-gradient(135deg, #5b8bff, #7a5cff);
+    color: #fff; border: none; font-size: 30px; line-height: 1;
+    box-shadow: 0 8px 20px rgba(90,110,255,0.45); cursor: pointer;
+    margin-top: -26px;
+  }
+
+  /* packing */
+  .pack-row {
+    background: var(--card); border-radius: 16px; box-shadow: var(--shadow);
+    display: flex; align-items: center; gap: 13px; padding: 12px 16px; margin-bottom: 8px;
+  }
+  .pack-check {
+    width: 28px; height: 28px; min-width: 28px; border-radius: 50%;
+    border: 2.5px solid var(--pack); background: transparent; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pack-check.checked { background: var(--pack); }
+  .pack-check.checked::after {
+    content: ""; width: 7px; height: 12px;
+    border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-1px,-1px);
+  }
+  .pack-row .task-text.done { text-decoration: line-through; color: var(--muted); }
+  .link-btn { background: none; border: none; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; padding: 8px; }
+
+  /* archive */
+  .arch-row {
+    background: var(--card); border-radius: 16px; box-shadow: var(--shadow);
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 8px;
+  }
+  .arch-row .task-text { text-decoration: line-through; color: var(--muted); font-size: 15px; }
+  .arch-date { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* sheet / wizard */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(10,14,20,0.45); z-index: 60;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    background: var(--sheet); border-radius: 24px 24px 0 0;
+    padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+    transform: translateY(105%); transition: transform 0.3s cubic-bezier(.3,.9,.3,1);
+    max-height: 88vh; overflow-y: auto; box-shadow: 0 -10px 40px rgba(0,0,0,0.25);
+  }
+  .sheet.open { transform: translateY(0); }
+  .sheet-handle { width: 40px; height: 4.5px; border-radius: 3px; background: var(--chip); margin: 4px auto 14px; }
+  .sheet h2 { font-size: 20px; margin: 4px 0 16px; letter-spacing: -0.3px; }
+  .sheet .sub { color: var(--muted); font-size: 14px; margin: -10px 0 16px; line-height: 1.45; }
+
+  .task-input {
+    width: 100%; border: none; background: var(--chip); color: var(--text);
+    font-size: 17px; padding: 15px 16px; border-radius: 14px; outline: none;
+    font-family: inherit;
+  }
+  .task-input::placeholder { color: var(--muted); }
+
+  .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .choice-grid.one { grid-template-columns: 1fr; }
+  .choice-btn {
+    border: 2px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 16px; padding: 16px 14px; font-size: 15.5px; font-weight: 600;
+    cursor: pointer; text-align: left; font-family: inherit; line-height: 1.35;
+  }
+  .choice-btn .ci { font-size: 24px; display: block; margin-bottom: 6px; }
+  .choice-btn small { display: block; color: var(--muted); font-weight: 500; font-size: 12.5px; margin-top: 3px; }
+  .choice-btn:active { transform: scale(0.98); }
+  .choice-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+  .chip-opt {
+    border: 1.5px solid var(--line); background: var(--card); color: var(--text);
+    padding: 9px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer;
+    font-family: inherit;
+  }
+  .chip-opt.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  .field-label { font-size: 13px; font-weight: 700; color: var(--muted); margin: 16px 4px 7px; text-transform: uppercase; letter-spacing: 0.05em; }
+  input[type="datetime-local"], .text-field {
+    width: 100%; border: none; background: var(--chip); color: var(--text);
+    font-size: 16px; padding: 13px 14px; border-radius: 13px; outline: none; font-family: inherit;
+    min-height: 48px;
+  }
+  .sheet-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .btn {
+    flex: 1; border: none; border-radius: 15px; padding: 15px; font-size: 16px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.primary:disabled { opacity: 0.4; }
+  .btn.ghost { background: var(--chip); color: var(--text); flex: 0.6; }
+
+  .toast {
+    position: fixed; bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%;
+    transform: translateX(-50%) translateY(20px); z-index: 90;
+    background: var(--text); color: var(--bg); padding: 12px 20px; border-radius: 999px;
+    font-size: 14.5px; font-weight: 600; opacity: 0; transition: all 0.3s ease;
+    pointer-events: none; max-width: 86vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .settings-row { margin-bottom: 4px; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 6px 4px 0; line-height: 1.5; }
+  .view { display: none; }
+  .view.active { display: block; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div>
+    <h1 id="viewTitle">My List</h1>
+    <div class="date" id="todayDate"></div>
+  </div>
+  <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙︎</button>
+</header>
+
+<!-- TASKS VIEW -->
+<div class="view active" id="view-tasks">
+  <div class="filters">
+    <button class="filter-chip active" data-filter="all">All</button>
+    <button class="filter-chip" data-filter="personal">Personal</button>
+    <button class="filter-chip" data-filter="work">Work</button>
+  </div>
+  <main id="taskList"></main>
+</div>
+
+<!-- PACKING VIEW -->
+<div class="view" id="view-packing">
+  <main>
+    <p class="hint" style="margin:10px 6px 14px">Your standing packing list — check things off as you pack, then reset for the next trip.</p>
+    <div id="packList"></div>
+    <div style="display:flex;justify-content:center;margin-top:10px">
+      <button class="link-btn" id="resetPacking">↺ Uncheck everything</button>
+    </div>
+  </main>
+</div>
+
+<!-- ARCHIVE VIEW -->
+<div class="view" id="view-archive">
+  <main>
+    <div id="archList"></div>
+    <div style="display:flex;justify-content:center;margin-top:10px">
+      <button class="link-btn" id="clearArchive" style="color:var(--danger)">Delete all archived</button>
+    </div>
+  </main>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-view="tasks"><span class="ni">☑︎</span>Tasks</button>
+  <button class="fab" id="addBtn" aria-label="Add task">＋</button>
+  <button class="nav-btn" data-view="packing"><span class="ni">🧳</span>Packing</button>
+  <button class="nav-btn" data-view="archive"><span class="ni">🗂</span>Archive</button>
+</nav>
+
+<div class="overlay" id="overlay"></div>
+<div class="sheet" id="wizardSheet">
+  <div class="sheet-handle"></div>
+  <div id="wizardBody"></div>
+</div>
+<div class="sheet" id="settingsSheet">
+  <div class="sheet-handle"></div>
+  <h2>Settings</h2>
+  <div class="settings-row">
+    <div class="field-label">Work email</div>
+    <input class="text-field" id="setWorkEmail" type="email" autocapitalize="off">
+  </div>
+  <div class="settings-row">
+    <div class="field-label">Push notifications (ntfy)</div>
+    <input class="text-field" id="setNtfyTopic" type="text" autocapitalize="off" autocorrect="off">
+    <p class="hint">Install the free <b>ntfy</b> app from the App Store, tap ➕ inside it, and subscribe to this exact topic name. Then reminders arrive as push notifications. Keep the name secret — it works like a password. Push can be scheduled up to 3 days ahead; for later reminders the app auto-schedules the push next time you open it.</p>
+    <div style="display:flex;justify-content:flex-start"><button class="link-btn" id="testPush">Send a test push →</button></div>
+  </div>
+  <div class="settings-row">
+    <div class="field-label">Email reminders go to</div>
+    <input class="text-field" id="setSelfEmail" type="email" autocapitalize="off">
+  </div>
+  <div class="sheet-actions">
+    <button class="btn primary" id="saveSettings">Save</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ storage (safe wrapper) ============ */
+const mem = {};
+const store = {
+  get(k, fallback) {
+    try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); }
+    catch (e) { return k in mem ? mem[k] : fallback; }
+  },
+  set(k, v) {
+    mem[k] = v;
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+};
+
+/* ============ state ============ */
+let tasks   = store.get('tasks', []);      // active + archived tasks
+let packing = store.get('packing', []);    // packing list items
+let settings = store.get('settings', null);
+if (!settings) {
+  settings = {
+    workEmail: 'leor@uber.com',
+    selfEmail: 'leor.shtull.leber@gmail.com',
+    ntfyTopic: 'leor-list-' + Math.random().toString(36).slice(2, 8)
+  };
+  store.set('settings', settings);
+}
+const save = () => { store.set('tasks', tasks); store.set('packing', packing); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ============ helpers ============ */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAY = 86400000;
+
+function fmtDue(ts) {
+  const d = new Date(ts), now = new Date();
+  const sameDay = (a,b) => a.toDateString() === b.toDateString();
+  const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  if (sameDay(d, now)) return 'Today ' + time;
+  const tom = new Date(now.getTime() + DAY);
+  if (sameDay(d, tom)) return 'Tomorrow ' + time;
+  const opts = {month:'short', day:'numeric'};
+  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString([], opts) + ' ' + time;
+}
+
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+function mailto(to, subject, body) {
+  location.href = 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+}
+
+/* ============ ntfy push scheduling ============ */
+const NTFY_MAX_AHEAD = 3 * DAY - 10 * 60000; // ntfy.sh free limit minus buffer
+
+function scheduleNtfy(task, rem) {
+  if (!settings.ntfyTopic) return;
+  const delta = rem.time - Date.now();
+  if (delta <= 0 || delta > NTFY_MAX_AHEAD) return; // will retry on later app opens
+  const atTime = rem.atDue ? '' : ' (due ' + fmtDue(task.due) + ')';
+  fetch('https://ntfy.sh/' + encodeURIComponent(settings.ntfyTopic), {
+    method: 'POST',
+    headers: {
+      'Title': task.kind === 'bring' ? "Don't forget to bring it!" : 'Reminder',
+      'Priority': 'high',
+      'Tags': task.kind === 'bring' ? 'bell,package' : 'bell',
+      'At': String(Math.round(rem.time / 1000))
+    },
+    body: task.text + atTime
+  }).then(r => { if (r.ok) { rem.ntfyScheduled = true; save(); } })
+    .catch(() => {});
+}
+
+/* On every app open: schedule any pushes that are now within the 3-day window */
+function sweepNtfy() {
+  tasks.forEach(t => (t.reminders || []).forEach(r => {
+    if (!r.ntfyScheduled && !r.dismissed && r.time > Date.now()) scheduleNtfy(t, r);
+  }));
+}
+
+/* ============ app badge (iOS 16.4+ home-screen apps) ============ */
+function updateBadge() {
+  const n = tasks.filter(t => !t.done && t.due && t.due < Date.now()).length;
+  if (navigator.setAppBadge) {
+    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  }
+}
+</script>
+<script>
+/* ============ rendering: task list ============ */
+let filter = 'all';
+
+function taskPills(t) {
+  let h = '';
+  h += t.category === 'work'
+    ? '<span class="pill work">Work</span>'
+    : '<span class="pill personal">Personal</span>';
+  if (t.kind === 'bring') h += '<span class="pill bring">🎒 Bring</span>';
+  if (t.due) {
+    const now = Date.now();
+    const cls = t.due < now ? 'overdue' : (new Date(t.due).toDateString() === new Date().toDateString() ? 'today' : '');
+    h += '<span class="pill due ' + cls + '">' + (t.due < now ? '⚠ ' : '📅 ') + fmtDue(t.due) + '</span>';
+  }
+  const nextRem = (t.reminders || []).filter(r => !r.dismissed && r.time > Date.now() && (!t.due || r.time !== t.due)).sort((a,b) => a.time - b.time)[0];
+  if (nextRem) h += '<span class="pill bell">🔔 ' + fmtDue(nextRem.time) + '</span>';
+  return h;
+}
+
+function taskCard(t) {
+  return '<div class="task-card" data-id="' + t.id + '">' +
+    '<button class="check-circle ' + t.category + '" aria-label="Complete"></button>' +
+    '<div class="task-body"><div class="task-text">' + esc(t.text) + '</div>' +
+    '<div class="task-meta">' + taskPills(t) + '</div></div>' +
+    '<button class="task-kebab" aria-label="Options">⋯</button></div>';
+}
+
+function renderTasks() {
+  const list = $('#taskList');
+  const now = Date.now();
+  const active = tasks
+    .filter(t => !t.done && t.kind !== 'packing')
+    .filter(t => filter === 'all' || t.category === filter);
+
+  /* due-now reminder banner */
+  let html = '';
+  const dueRems = [];
+  tasks.forEach(t => { if (!t.done) (t.reminders || []).forEach(r => {
+    if (!r.dismissed && r.time <= now) dueRems.push({t, r});
+  }); });
+  if (dueRems.length) {
+    html += '<div class="due-banner"><h3>🔔 Reminder' + (dueRems.length > 1 ? 's' : '') + '</h3>';
+    dueRems.forEach(({t, r}) => {
+      html += '<div class="due-item" data-tid="' + t.id + '" data-rid="' + r.id + '">' +
+        '<span>' + esc(t.text) + '</span>' +
+        '<button data-act="snooze1h">+1h</button>' +
+        '<button data-act="snoozeTom">Tmrw</button>' +
+        '<button data-act="emailme">✉️</button>' +
+        '<button data-act="dismiss">✓</button></div>';
+    });
+    html += '</div>';
+  }
+
+  if (!active.length && !dueRems.length) {
+    html += '<div class="empty"><div class="big">🌤</div>All clear!<br>Tap ＋ to add something.</div>';
+  } else {
+    const overdue  = active.filter(t => t.due && t.due < now);
+    const today    = active.filter(t => t.due && t.due >= now && new Date(t.due).toDateString() === new Date().toDateString());
+    const upcoming = active.filter(t => t.due && t.due >= now && new Date(t.due).toDateString() !== new Date().toDateString());
+    const someday  = active.filter(t => !t.due);
+    const byDue = (a,b) => a.due - b.due;
+    if (overdue.length)  html += '<div class="section-label overdue">⚠ Overdue</div>'  + overdue.sort(byDue).map(taskCard).join('');
+    if (today.length)    html += '<div class="section-label today">Today</div>'        + today.sort(byDue).map(taskCard).join('');
+    if (upcoming.length) html += '<div class="section-label">Upcoming</div>'           + upcoming.sort(byDue).map(taskCard).join('');
+    if (someday.length)  html += '<div class="section-label">Anytime</div>'            + someday.sort((a,b) => b.createdAt - a.createdAt).map(taskCard).join('');
+  }
+  list.innerHTML = html;
+  updateBadge();
+}
+
+function renderPacking() {
+  const el = $('#packList');
+  if (!packing.length) {
+    el.innerHTML = '<div class="empty"><div class="big">🧳</div>No packing items yet.<br>Add one with ＋ → Personal → Packing list.</div>';
+    return;
+  }
+  el.innerHTML = packing.map(p =>
+    '<div class="pack-row" data-id="' + p.id + '">' +
+    '<button class="pack-check' + (p.checked ? ' checked' : '') + '"></button>' +
+    '<div class="task-body"><div class="task-text' + (p.checked ? ' done' : '') + '">' + esc(p.text) + '</div></div>' +
+    '<button class="task-kebab">⋯</button></div>'
+  ).join('');
+}
+
+function renderArchive() {
+  const el = $('#archList');
+  const arch = tasks.filter(t => t.done).sort((a,b) => b.doneAt - a.doneAt);
+  if (!arch.length) {
+    el.innerHTML = '<div class="empty"><div class="big">🗂</div>Nothing archived yet.<br>Checked-off tasks land here.</div>';
+    return;
+  }
+  el.innerHTML = arch.map(t =>
+    '<div class="arch-row" data-id="' + t.id + '">' +
+    '<div class="task-body"><div class="task-text">' + (t.emailedOnly ? '📧 ' : '') + esc(t.text) + '</div>' +
+    '<div class="arch-date">' + (t.emailedOnly ? 'Emailed to work · ' : 'Done · ') + new Date(t.doneAt).toLocaleDateString([], {month:'short', day:'numeric'}) + '</div></div>' +
+    '<button class="link-btn" data-act="restore">Restore</button>' +
+    '<button class="task-kebab" data-act="del" style="color:var(--danger)">✕</button></div>'
+  ).join('');
+}
+
+function renderAll() { renderTasks(); renderPacking(); renderArchive(); }
+
+/* ============ views ============ */
+const titles = {tasks: 'My List', packing: 'Packing List', archive: 'Archive'};
+$$('.nav-btn').forEach(b => b.addEventListener('click', () => {
+  $$('.nav-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  const v = b.dataset.view;
+  $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
+  $('#viewTitle').textContent = titles[v];
+}));
+$$('.filter-chip').forEach(c => c.addEventListener('click', () => {
+  $$('.filter-chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  filter = c.dataset.filter;
+  renderTasks();
+}));
+
+/* ============ task list interactions ============ */
+$('#taskList').addEventListener('click', e => {
+  const dueItem = e.target.closest('.due-item');
+  if (dueItem && e.target.dataset.act) {
+    const t = tasks.find(x => x.id === dueItem.dataset.tid);
+    const r = (t.reminders || []).find(x => x.id === dueItem.dataset.rid);
+    const act = e.target.dataset.act;
+    if (act === 'dismiss') r.dismissed = true;
+    if (act === 'snooze1h') { r.time = Date.now() + 3600000; r.ntfyScheduled = false; scheduleNtfy(t, r); toast('Snoozed 1 hour'); }
+    if (act === 'snoozeTom') {
+      const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
+      r.time = d.getTime(); r.ntfyScheduled = false; scheduleNtfy(t, r); toast('Snoozed until tomorrow 9 AM');
+    }
+    if (act === 'emailme') {
+      mailto(settings.selfEmail, 'Reminder: ' + t.text, 'Reminder from your list:\n\n' + t.text + (t.due ? '\nDue: ' + fmtDue(t.due) : ''));
+      r.dismissed = true;
+    }
+    save(); renderTasks();
+    return;
+  }
+  const card = e.target.closest('.task-card');
+  if (!card) return;
+  const t = tasks.find(x => x.id === card.dataset.id);
+  if (e.target.classList.contains('check-circle')) {
+    e.target.classList.add('checked');
+    card.classList.add('leaving');
+    setTimeout(() => {
+      t.done = true; t.doneAt = Date.now();
+      (t.reminders || []).forEach(r => r.dismissed = true);
+      save(); renderAll();
+      toast('Nice — moved to Archive ✓');
+    }, 420);
+  } else if (e.target.classList.contains('task-kebab')) {
+    if (confirm('Delete "' + t.text + '"?')) {
+      tasks = tasks.filter(x => x.id !== t.id);
+      save(); renderAll();
+    }
+  }
+});
+
+$('#packList').addEventListener('click', e => {
+  const row = e.target.closest('.pack-row');
+  if (!row) return;
+  const p = packing.find(x => x.id === row.dataset.id);
+  if (e.target.classList.contains('pack-check')) {
+    p.checked = !p.checked; save(); renderPacking();
+  } else if (e.target.classList.contains('task-kebab')) {
+    if (confirm('Remove "' + p.text + '" from packing list?')) {
+      packing = packing.filter(x => x.id !== p.id); save(); renderPacking();
+    }
+  }
+});
+$('#resetPacking').addEventListener('click', () => {
+  packing.forEach(p => p.checked = false); save(); renderPacking();
+});
+
+$('#archList').addEventListener('click', e => {
+  const row = e.target.closest('.arch-row');
+  if (!row) return;
+  const t = tasks.find(x => x.id === row.dataset.id);
+  if (e.target.dataset.act === 'restore') {
+    t.done = false; t.doneAt = null; t.emailedOnly = false;
+    save(); renderAll(); toast('Restored to your list');
+  } else if (e.target.dataset.act === 'del') {
+    tasks = tasks.filter(x => x.id !== t.id); save(); renderArchive();
+  }
+});
+$('#clearArchive').addEventListener('click', () => {
+  if (confirm('Permanently delete all archived items?')) {
+    tasks = tasks.filter(t => !t.done); save(); renderAll();
+  }
+});
+
+/* ============ sheets ============ */
+function openSheet(id) { $('#overlay').classList.add('open'); $(id).classList.add('open'); }
+function closeSheets() {
+  $('#overlay').classList.remove('open');
+  $$('.sheet').forEach(s => s.classList.remove('open'));
+}
+$('#overlay').addEventListener('click', closeSheets);
+
+/* ============ settings ============ */
+$('#settingsBtn').addEventListener('click', () => {
+  $('#setWorkEmail').value = settings.workEmail;
+  $('#setSelfEmail').value = settings.selfEmail;
+  $('#setNtfyTopic').value = settings.ntfyTopic;
+  openSheet('#settingsSheet');
+});
+$('#saveSettings').addEventListener('click', () => {
+  settings.workEmail = $('#setWorkEmail').value.trim() || settings.workEmail;
+  settings.selfEmail = $('#setSelfEmail').value.trim() || settings.selfEmail;
+  settings.ntfyTopic = $('#setNtfyTopic').value.trim().replace(/[^\w-]/g, '') || settings.ntfyTopic;
+  store.set('settings', settings);
+  closeSheets(); toast('Settings saved');
+});
+$('#testPush').addEventListener('click', () => {
+  fetch('https://ntfy.sh/' + encodeURIComponent($('#setNtfyTopic').value.trim()), {
+    method: 'POST',
+    headers: {'Title': 'It works! 🎉', 'Tags': 'tada'},
+    body: 'Push notifications from your list are set up.'
+  }).then(r => toast(r.ok ? 'Test push sent — check the ntfy app' : 'Hmm, ntfy said no. Try again?'))
+    .catch(() => toast('No connection — try again'));
+});
+
+/* ============ add-task wizard ============ */
+const wiz = {};
+function resetWiz() {
+  Object.keys(wiz).forEach(k => delete wiz[k]);
+  wiz.step = 'text';
+  wiz.channels = ['push'];
+  wiz.advance = ['attime'];
+}
+$('#addBtn').addEventListener('click', () => { resetWiz(); drawWiz(); openSheet('#wizardSheet'); });
+
+function wizNav(backStep, nextLabel, nextDisabled) {
+  return '<div class="sheet-actions">' +
+    (backStep ? '<button class="btn ghost" data-wact="back" data-back="' + backStep + '">Back</button>' : '') +
+    '<button class="btn primary" data-wact="next"' + (nextDisabled ? ' disabled' : '') + '>' + (nextLabel || 'Next') + '</button></div>';
+}
+
+const ADV_OPTS = [
+  {id: 'attime', label: 'At the time'},
+  {id: '15', label: '15 min before'},
+  {id: '60', label: '1 hour before'},
+  {id: '180', label: '3 hours before'},
+  {id: '1440', label: '1 day before'},
+  {id: '2880', label: '2 days before'},
+  {id: '10080', label: '1 week before'}
+];
+
+function channelChips() {
+  return '<div class="field-label">How should I remind you?</div><div class="chips" id="chanChips">' +
+    '<button class="chip-opt' + (wiz.channels.includes('push') ? ' selected' : '') + '" data-chan="push">📲 Push notification</button>' +
+    '<button class="chip-opt' + (wiz.channels.includes('emailnow') ? ' selected' : '') + '" data-chan="emailnow">✉️ Email me a copy now</button>' +
+    '</div><p class="hint">Push arrives via the ntfy app even when this app is closed. It always shows here in the app too.</p>';
+}
+
+function drawWiz() {
+  const b = $('#wizardBody');
+  const s = wiz.step;
+
+  if (s === 'text') {
+    b.innerHTML = '<h2>What is it?</h2>' +
+      '<input class="task-input" id="wizText" placeholder="e.g. Return library books" value="' + esc(wiz.text || '') + '" autofocus>' +
+      wizNav(null, 'Next', !(wiz.text || '').trim());
+    const inp = $('#wizText');
+    inp.addEventListener('input', () => {
+      wiz.text = inp.value;
+      $('[data-wact="next"]').disabled = !inp.value.trim();
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && inp.value.trim()) { wiz.text = inp.value; nextWiz(); } });
+    setTimeout(() => inp.focus(), 250);
+  }
+
+  else if (s === 'category') {
+    b.innerHTML = '<h2>Personal or work?</h2><div class="choice-grid">' +
+      '<button class="choice-btn" data-choice="personal"><span class="ci">🏡</span>Personal</button>' +
+      '<button class="choice-btn" data-choice="work"><span class="ci">💼</span>Work</button>' +
+      '</div>' + wizNav('text', null, true).replace('data-wact="next"', 'data-wact="next" style="display:none"');
+  }
+
+  else if (s === 'workDest') {
+    b.innerHTML = '<h2>Where should it go?</h2><div class="choice-grid one">' +
+      '<button class="choice-btn" data-choice="keep"><span class="ci">📋</span>Keep it in my to-do list<small>It stays here and you check it off like anything else</small></button>' +
+      '<button class="choice-btn" data-choice="email"><span class="ci">📨</span>Just email my work address<small>Opens a pre-filled email to ' + esc(settings.workEmail) + ' — you tap Send</small></button>' +
+      '</div>' + wizNav('category', null, true).replace('data-wact="next"', 'data-wact="next" style="display:none"');
+  }
+
+  else if (s === 'personalKind') {
+    b.innerHTML = '<h2>What kind of item?</h2><div class="choice-grid one">' +
+      '<button class="choice-btn" data-choice="todo"><span class="ci">☑️</span>To-do<small>A regular task, with an optional due date</small></button>' +
+      '<button class="choice-btn" data-choice="bring"><span class="ci">🎒</span>Remember to bring it<small>Get a reminder at the moment you need it</small></button>' +
+      '<button class="choice-btn" data-choice="packing"><span class="ci">🧳</span>Packing list<small>Saved to your standing packing list</small></button>' +
+      '</div>' + wizNav('category', null, true).replace('data-wact="next"', 'data-wact="next" style="display:none"');
+  }
+
+  else if (s === 'bringWhen') {
+    b.innerHTML = '<h2>When should I remind you?</h2>' +
+      '<p class="sub">Pick the moment you\'ll need "' + esc(wiz.text) + '" in hand.</p>' +
+      '<div class="field-label">Remind me at</div>' +
+      '<input type="datetime-local" id="wizWhen" value="' + (wiz.whenStr || '') + '">' +
+      channelChips() +
+      wizNav('personalKind', 'Set reminder', !wiz.whenStr);
+    bindWhen(); bindChans();
+  }
+
+  else if (s === 'hasDue') {
+    b.innerHTML = '<h2>Does it have a due date or reminder date?</h2><div class="choice-grid">' +
+      '<button class="choice-btn" data-choice="yes"><span class="ci">📅</span>Yes</button>' +
+      '<button class="choice-btn" data-choice="no"><span class="ci">🌊</span>No, anytime</button>' +
+      '</div>' + wizNav(wiz.category === 'work' ? 'workDest' : 'personalKind', null, true).replace('data-wact="next"', 'data-wact="next" style="display:none"');
+  }
+
+  else if (s === 'duePick') {
+    b.innerHTML = '<h2>When is it due?</h2>' +
+      '<div class="field-label">Due date &amp; time</div>' +
+      '<input type="datetime-local" id="wizWhen" value="' + (wiz.whenStr || '') + '">' +
+      wizNav('hasDue', 'Next', !wiz.whenStr);
+    bindWhen();
+  }
+
+  else if (s === 'advance') {
+    b.innerHTML = '<h2>Remind you in advance, or just at that time?</h2>' +
+      '<p class="sub">Due ' + fmtDue(new Date(wiz.whenStr).getTime()) + '. Pick as many as you like.</p>' +
+      '<div class="chips" id="advChips">' +
+      ADV_OPTS.map(o => '<button class="chip-opt' + (wiz.advance.includes(o.id) ? ' selected' : '') + '" data-adv="' + o.id + '">' + o.label + '</button>').join('') +
+      '</div>' +
+      channelChips() +
+      wizNav('duePick', 'Add task', !wiz.advance.length);
+    $('#advChips').addEventListener('click', e => {
+      const btn = e.target.closest('[data-adv]'); if (!btn) return;
+      const id = btn.dataset.adv;
+      wiz.advance = wiz.advance.includes(id) ? wiz.advance.filter(x => x !== id) : [...wiz.advance, id];
+      btn.classList.toggle('selected');
+      $('[data-wact="next"]').disabled = !wiz.advance.length;
+    });
+    bindChans();
+  }
+}
+
+function bindWhen() {
+  const w = $('#wizWhen');
+  w.addEventListener('input', () => {
+    wiz.whenStr = w.value;
+    const n = $('[data-wact="next"]'); if (n) n.disabled = !w.value;
+  });
+}
+function bindChans() {
+  const c = $('#chanChips'); if (!c) return;
+  c.addEventListener('click', e => {
+    const btn = e.target.closest('[data-chan]'); if (!btn) return;
+    const ch = btn.dataset.chan;
+    wiz.channels = wiz.channels.includes(ch) ? wiz.channels.filter(x => x !== ch) : [...wiz.channels, ch];
+    btn.classList.toggle('selected');
+  });
+}
+
+$('#wizardBody').addEventListener('click', e => {
+  const choice = e.target.closest('[data-choice]');
+  const wact = e.target.closest('[data-wact]');
+  if (choice) { handleChoice(choice.dataset.choice); return; }
+  if (wact) {
+    if (wact.dataset.wact === 'back') { wiz.step = wact.dataset.back; drawWiz(); }
+    else nextWiz();
+  }
+});
+
+function handleChoice(c) {
+  const s = wiz.step;
+  if (s === 'category') { wiz.category = c; wiz.step = (c === 'work') ? 'workDest' : 'personalKind'; }
+  else if (s === 'workDest') {
+    if (c === 'email') { finishWorkEmail(); return; }
+    wiz.kind = 'todo'; wiz.step = 'hasDue';
+  }
+  else if (s === 'personalKind') {
+    wiz.kind = c;
+    if (c === 'packing') { finishPacking(); return; }
+    wiz.step = (c === 'bring') ? 'bringWhen' : 'hasDue';
+  }
+  else if (s === 'hasDue') {
+    if (c === 'no') { finishTask(null, []); return; }
+    wiz.step = 'duePick';
+  }
+  drawWiz();
+}
+
+function nextWiz() {
+  const s = wiz.step;
+  if (s === 'text') { if (!(wiz.text || '').trim()) return; wiz.text = wiz.text.trim(); wiz.step = 'category'; drawWiz(); }
+  else if (s === 'bringWhen') {
+    if (!wiz.whenStr) return;
+    const t = new Date(wiz.whenStr).getTime();
+    finishTask(t, [{time: t, atDue: true}]);
+  }
+  else if (s === 'duePick') { if (!wiz.whenStr) return; wiz.step = 'advance'; drawWiz(); }
+  else if (s === 'advance') {
+    const due = new Date(wiz.whenStr).getTime();
+    const rems = wiz.advance.map(a => a === 'attime'
+      ? {time: due, atDue: true}
+      : {time: due - parseInt(a, 10) * 60000, atDue: false});
+    finishTask(due, rems);
+  }
+}
+
+/* ============ finishing moves ============ */
+function finishWorkEmail() {
+  tasks.push({id: uid(), text: wiz.text, category: 'work', kind: 'todo',
+    createdAt: Date.now(), done: true, doneAt: Date.now(), emailedOnly: true, reminders: []});
+  save(); renderAll(); closeSheets();
+  mailto(settings.workEmail, 'To-do: ' + wiz.text,
+    'Reminder to future me:\n\n• ' + wiz.text + '\n\n(sent from my list app)');
+  toast('Email ready — just tap Send 📨');
+}
+
+function finishPacking() {
+  packing.push({id: uid(), text: wiz.text, checked: false});
+  save(); renderAll(); closeSheets();
+  toast('Added to your Packing List 🧳');
+}
+
+function finishTask(due, remSpecs) {
+  const t = {
+    id: uid(), text: wiz.text, category: wiz.category, kind: wiz.kind,
+    createdAt: Date.now(), done: false, due: due,
+    reminders: remSpecs.filter(r => r.time > Date.now())
+      .map(r => ({id: uid(), time: r.time, atDue: r.atDue, ntfyScheduled: false, dismissed: false}))
+  };
+  tasks.push(t);
+  save();
+  t.reminders.forEach(r => scheduleNtfy(t, r));
+  if (wiz.channels.includes('emailnow') && (t.reminders.length || due)) {
+    mailto(settings.selfEmail, 'Reminder: ' + t.text,
+      'From your list:\n\n• ' + t.text + (due ? '\nDue: ' + fmtDue(due) : ''));
+  }
+  renderAll(); closeSheets();
+  const nPush = settings.ntfyTopic ? t.reminders.length : 0;
+  toast(t.reminders.length
+    ? 'Added' + (nPush ? ' — ' + nPush + ' push reminder' + (nPush > 1 ? 's' : '') + ' set 🔔' : ' ✓')
+    : 'Added to your list ✓');
+}
+
+/* ============ boot ============ */
+$('#todayDate').textContent = new Date().toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'});
+sweepNtfy();
+renderAll();
+/* refresh due-banner & badge once a minute while open */
+setInterval(() => { renderTasks(); }, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { sweepNtfy(); renderTasks(); }
+});
+</script>
+</body>
+</html>
