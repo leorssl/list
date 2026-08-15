@@ -299,8 +299,9 @@
   <main>
     <p class="hint" style="margin:10px 6px 14px">Your standing packing list — check things off as you pack, then reset for the next trip.</p>
     <div id="packList"></div>
-    <div style="display:flex;justify-content:center;margin-top:10px">
+    <div style="display:flex;justify-content:center;gap:16px;margin-top:10px">
       <button class="link-btn" id="resetPacking">↺ Uncheck everything</button>
+      <button class="link-btn" id="clearPacking" style="color:var(--danger)">Delete all</button>
     </div>
   </main>
 </div>
@@ -447,10 +448,11 @@ function scheduleNtfy(task, rem) {
   }, task.text + atTime + (task.notes ? '\n' + task.notes : ''), () => { rem.ntfyScheduled = true; });
 }
 
-/* On every app open: schedule any pushes that are now within the 3-day window */
+/* On every app open: schedule any pushes that are now within the 3-day window.
+   Includes archived "email-only" work items — their reminders still fire. */
 function sweepNtfy() {
   tasks.forEach(t => {
-    if (!t.done) (t.reminders || []).forEach(r => {
+    if (!t.done || t.emailedOnly || t.remindOnly) (t.reminders || []).forEach(r => {
       if (!r.dismissed && r.time > Date.now() && !r.ntfyScheduled) scheduleNtfy(t, r);
     });
   });
@@ -504,7 +506,7 @@ function renderTasks() {
   /* due-now reminder banner */
   let html = '';
   const dueRems = [];
-  tasks.forEach(t => { if (!t.done) (t.reminders || []).forEach(r => {
+  tasks.forEach(t => { if (!t.done || t.emailedOnly || t.remindOnly) (t.reminders || []).forEach(r => {
     if (!r.dismissed && r.time <= now) dueRems.push({t, r});
   }); });
   if (dueRems.length) {
@@ -546,8 +548,9 @@ function renderPacking() {
   el.innerHTML = packing.map(p =>
     '<div class="pack-row" data-id="' + p.id + '">' +
     '<button class="pack-check' + (p.checked ? ' checked' : '') + '"></button>' +
-    '<div class="task-body"><div class="task-text' + (p.checked ? ' done' : '') + '">' + esc(p.text) + '</div></div>' +
-    '<button class="task-kebab">⋯</button></div>'
+    '<div class="task-body"><div class="task-text' + (p.checked ? ' done' : '') + '">' + esc(p.text) + '</div>' +
+    (p.notes ? '<div class="task-note' + (expandedNotes.has(p.id) ? ' expanded' : '') + '">' + esc(p.notes) + '</div>' : '') +
+    '</div><button class="task-kebab">⋯</button></div>'
   ).join('');
 }
 
@@ -560,8 +563,10 @@ function renderArchive() {
   }
   el.innerHTML = arch.map(t =>
     '<div class="arch-row" data-id="' + t.id + '">' +
-    '<div class="task-body"><div class="task-text">' + (t.emailedOnly ? '📧 ' : '') + esc(t.text) + '</div>' +
-    '<div class="arch-date">' + (t.emailedOnly ? 'Emailed to work · ' : 'Done · ') + new Date(t.doneAt).toLocaleDateString([], {month:'short', day:'numeric'}) + '</div></div>' +
+    '<div class="task-body"><div class="task-text">' + (t.emailedOnly ? '📧 ' : (t.remindOnly ? '🔔 ' : '')) + esc(t.text) + '</div>' +
+    '<div class="arch-date">' + (t.emailedOnly ? 'Emailed to work · ' : (t.remindOnly ? 'Push reminder · ' : 'Done · ')) + new Date(t.doneAt).toLocaleDateString([], {month:'short', day:'numeric'}) +
+      (function(){ const nx = (t.reminders || []).filter(r => !r.dismissed && r.time > Date.now()).sort((a,b) => a.time - b.time)[0];
+        return nx ? ' · 🔔 ' + fmtDue(nx.time) : ''; })() + '</div></div>' +
     '<button class="link-btn" data-act="restore">Restore</button>' +
     '<button class="task-kebab" data-act="del" style="color:var(--danger)">✕</button></div>'
   ).join('');
@@ -659,7 +664,7 @@ function openEdit(item, type) {
   const pushWarn = isTask && (item.reminders || []).some(r => r.ntfyScheduled && !r.dismissed);
   $('#editSheet').innerHTML = '<div class="sheet-handle"></div><h2>Edit</h2>' +
     '<input class="task-input" id="editText" value="' + esc(item.text) + '">' +
-    (isTask ? '<textarea class="task-input" id="editNotes" placeholder="Notes (optional) — thoughts, ideas, details…">' + esc(item.notes || '') + '</textarea>' : '') +
+    '<textarea class="task-input" id="editNotes" placeholder="Notes (optional) — thoughts, ideas, details…">' + esc(item.notes || '') + '</textarea>' +
     (isTask ?
       '<div class="field-label">Due date &amp; time — clear it for no date</div>' +
       '<input type="datetime-local" id="editWhen" value="' + (item.due ? toLocalInput(item.due) : '') + '">' +
@@ -676,8 +681,8 @@ $('#editSheet').addEventListener('click', e => {
   const {item, type} = menuCtx;
   const txt = $('#editText').value.trim();
   if (txt) item.text = txt;
+  item.notes = $('#editNotes').value.trim();
   if (type === 'task') {
-    item.notes = $('#editNotes').value.trim();
     const val = $('#editWhen').value;
     const newDue = val ? new Date(val).getTime() : null;
     const oldDue = item.due || null;
@@ -708,10 +713,19 @@ $('#packList').addEventListener('click', e => {
     p.checked = !p.checked; save(); renderPacking();
   } else if (e.target.classList.contains('task-kebab')) {
     openTaskMenu(p, 'packing');
+  } else if (p.notes && e.target.closest('.task-body')) {
+    expandedNotes.has(p.id) ? expandedNotes.delete(p.id) : expandedNotes.add(p.id);
+    renderPacking();
   }
 });
 $('#resetPacking').addEventListener('click', () => {
   packing.forEach(p => p.checked = false); save(); renderPacking();
+});
+$('#clearPacking').addEventListener('click', () => {
+  if (!packing.length) return;
+  if (confirm('Delete ALL packing list items? This can\'t be undone.')) {
+    packing = []; save(); renderPacking();
+  }
 });
 
 $('#archList').addEventListener('click', e => {
@@ -719,7 +733,7 @@ $('#archList').addEventListener('click', e => {
   if (!row) return;
   const t = tasks.find(x => x.id === row.dataset.id);
   if (e.target.dataset.act === 'restore') {
-    t.done = false; t.doneAt = null; t.emailedOnly = false;
+    t.done = false; t.doneAt = null; t.emailedOnly = false; t.remindOnly = false;
     save(); renderAll(); toast('Restored to your list');
   } else if (e.target.dataset.act === 'del') {
     tasks = tasks.filter(x => x.id !== t.id); save(); renderArchive();
@@ -804,7 +818,21 @@ function channelChips() {
   return '<div class="field-label">How should I remind you?</div><div class="chips" id="chanChips">' +
     '<button class="chip-opt' + (wiz.channels.includes('push') ? ' selected' : '') + '" data-chan="push">📲 Push notification</button>' +
     '<button class="chip-opt' + (wiz.channels.includes('emailnow') ? ' selected' : '') + '" data-chan="emailnow">✉️ Email me a copy</button>' +
-    '</div><p class="hint">Push arrives via the ntfy app even when this app is closed (scheduled up to 3 days ahead — further-out ones are set automatically when you open the app). The email option opens a pre-filled email right away — send it now, or ' + schedHow + ' to have it arrive at the reminder time. Everything always shows here in the app too.</p>';
+    '</div><p class="hint">Push arrives via the ntfy app even when this app is closed. The email option opens a pre-filled email right away — send it now, or ' + schedHow + ' to have it arrive at the reminder time. Everything always shows here in the app too.</p>' +
+    '<p class="hint" id="pushWarn" style="display:none;color:var(--warn)">⚠️ This reminder is more than 3 days away — push can only be pre-scheduled 3 days ahead, so the app will arm it automatically the next time you open it within 3 days of the reminder. Just open the app every couple of days and it\'ll fire on time.</p>';
+}
+
+function remTimes() {
+  if (!wiz.whenStr) return [];
+  const t = new Date(wiz.whenStr).getTime();
+  if (wiz.step === 'bringWhen') return [t];
+  if (wiz.step === 'advance') return wiz.advance.map(a => a === 'attime' ? t : t - parseInt(a, 10) * 60000);
+  return [];
+}
+function updatePushWarn() {
+  const el = $('#pushWarn'); if (!el) return;
+  const far = wiz.channels.includes('push') && remTimes().some(x => x - Date.now() > NTFY_MAX_AHEAD);
+  el.style.display = far ? 'block' : 'none';
 }
 
 function drawWiz() {
@@ -828,7 +856,8 @@ function drawWiz() {
   else if (s === 'workDest') {
     b.innerHTML = '<h2>Where should it go?</h2><p class="sub">Pick one or both.</p><div class="choice-grid one">' +
       '<button class="choice-btn' + (wiz.workOpts.includes('keep') ? ' selected' : '') + '" data-wopt="keep"><span class="ci">📋</span>Keep it in my to-do list<small>It stays here and you check it off like anything else</small></button>' +
-      '<button class="choice-btn' + (wiz.workOpts.includes('email') ? ' selected' : '') + '" data-wopt="email"><span class="ci">📨</span>Email my work address<small>An email to ' + esc(settings.workEmail) + ' — now, or scheduled for later</small></button>' +
+      '<button class="choice-btn' + (wiz.workOpts.includes('email') ? ' selected' : '') + '" data-wopt="email"><span class="ci">📨</span>Email my work address<small>Opens a pre-filled email to ' + esc(settings.workEmail) + '. Reminder: Gmail\'s ⋮ → "Schedule send" can deliver it any time later.</small></button>' +
+      '<button class="choice-btn' + (wiz.workOpts.includes('push') ? ' selected' : '') + '" data-wopt="push"><span class="ci">🔔</span>Just push-remind me<small>A notification at a time you pick — without adding it to the list</small></button>' +
       '</div>' + wizNav('text', 'Next', !wiz.workOpts.length);
     $$('#wizardBody [data-wopt]').forEach(btn => btn.addEventListener('click', () => {
       const o = btn.dataset.wopt;
@@ -836,16 +865,6 @@ function drawWiz() {
       btn.classList.toggle('selected');
       $('[data-wact="next"]').disabled = !wiz.workOpts.length;
     }));
-  }
-
-  else if (s === 'workEmailWhen') {
-    const schedHow = (settings.emailApp || 'gmail') === 'gmail'
-      ? 'then tap ⋮ → "Schedule send" and pick any date'
-      : 'then long-press the send arrow → "Send Later"';
-    b.innerHTML = '<h2>Send it now or later?</h2><div class="choice-grid one">' +
-      '<button class="choice-btn" data-choice="now"><span class="ci">📤</span>Send it now<small>Opens a pre-filled email — you tap Send</small></button>' +
-      '<button class="choice-btn" data-choice="later"><span class="ci">⏰</span>Schedule it<small>Opens the same email — ' + schedHow + '. It sends itself from your address, even with your phone off.</small></button>' +
-      '</div>' + wizNav('workDest', null, true).replace('data-wact="next"', 'data-wact="next" style="display:none"');
   }
 
   else if (s === 'personalKind') {
@@ -863,13 +882,11 @@ function drawWiz() {
       '<input type="datetime-local" id="wizWhen" value="' + (wiz.whenStr || '') + '">' +
       channelChips() +
       wizNav('personalKind', 'Set reminder', !wiz.whenStr);
-    bindWhen(); bindChans();
+    bindWhen(); bindChans(); updatePushWarn();
   }
 
   else if (s === 'hasDue') {
-    const backTo = wiz.category === 'work'
-      ? (wiz.workOpts.includes('email') ? 'workEmailWhen' : 'workDest')
-      : 'personalKind';
+    const backTo = wiz.category === 'work' ? 'workDest' : 'personalKind';
     b.innerHTML = '<h2>Does it have a due date or reminder date?</h2><div class="choice-grid">' +
       '<button class="choice-btn" data-choice="yes"><span class="ci">📅</span>Yes</button>' +
       '<button class="choice-btn" data-choice="no"><span class="ci">🌊</span>No, anytime</button>' +
@@ -877,10 +894,11 @@ function drawWiz() {
   }
 
   else if (s === 'duePick') {
-    b.innerHTML = '<h2>When is it due?</h2>' +
-      '<div class="field-label">Due date &amp; time</div>' +
+    const fromPush = wiz.category === 'work' && wiz.workOpts.includes('push');
+    b.innerHTML = '<h2>' + (fromPush ? 'When should I remind you?' : 'When is it due?') + '</h2>' +
+      '<div class="field-label">' + (fromPush ? 'Remind me around' : 'Due date &amp; time') + '</div>' +
       '<input type="datetime-local" id="wizWhen" value="' + (wiz.whenStr || '') + '">' +
-      wizNav('hasDue', 'Next', !wiz.whenStr);
+      wizNav(fromPush ? 'workDest' : 'hasDue', 'Next', !wiz.whenStr);
     bindWhen();
   }
 
@@ -898,8 +916,9 @@ function drawWiz() {
       wiz.advance = wiz.advance.includes(id) ? wiz.advance.filter(x => x !== id) : [...wiz.advance, id];
       btn.classList.toggle('selected');
       $('[data-wact="next"]').disabled = !wiz.advance.length;
+      updatePushWarn();
     });
-    bindChans();
+    bindChans(); updatePushWarn();
   }
 }
 
@@ -908,6 +927,7 @@ function bindWhen() {
   w.addEventListener('input', () => {
     wiz.whenStr = w.value;
     const n = $('[data-wact="next"]'); if (n) n.disabled = !w.value;
+    updatePushWarn();
   });
 }
 function bindChans() {
@@ -917,6 +937,7 @@ function bindChans() {
     const ch = btn.dataset.chan;
     wiz.channels = wiz.channels.includes(ch) ? wiz.channels.filter(x => x !== ch) : [...wiz.channels, ch];
     btn.classList.toggle('selected');
+    updatePushWarn();
   });
 }
 
@@ -937,11 +958,6 @@ function handleChoice(c) {
     wiz.text = wiz.text.trim();
     wiz.category = c; wiz.step = (c === 'work') ? 'workDest' : 'personalKind';
   }
-  else if (s === 'workEmailWhen') {
-    wiz.emailWhen = c;
-    if (wiz.workOpts.includes('keep')) { wiz.kind = 'todo'; wiz.step = 'hasDue'; }
-    else { finishWorkEmail(c === 'later'); return; }
-  }
   else if (s === 'personalKind') {
     wiz.kind = c;
     if (c === 'packing') { finishPacking(); return; }
@@ -958,8 +974,9 @@ function nextWiz() {
   const s = wiz.step;
   if (s === 'workDest') {
     if (!wiz.workOpts.length) return;
-    if (wiz.workOpts.includes('email')) { wiz.step = 'workEmailWhen'; }
-    else { wiz.kind = 'todo'; wiz.step = 'hasDue'; }
+    wiz.kind = 'todo';
+    /* a push reminder needs a time, so skip the "due date?" question */
+    wiz.step = wiz.workOpts.includes('push') ? 'duePick' : 'hasDue';
     drawWiz();
   }
   else if (s === 'bringWhen') {
@@ -978,36 +995,29 @@ function nextWiz() {
 }
 
 /* ============ finishing moves ============ */
-function sendWorkEmail(text, notes, scheduleLater) {
+function sendWorkEmail(text, notes) {
   mailto(settings.workEmail, 'To-do: ' + text,
     'Reminder to future me:\n\n• ' + text + (notes ? '\n\n' + notes : '') + '\n\n(sent from my list app)');
-  if (scheduleLater) {
-    toast((settings.emailApp || 'gmail') === 'gmail'
-      ? 'Now tap ⋮ → "Schedule send" in Gmail ⏰'
-      : 'Now long-press the send arrow → "Send Later" ⏰', 6000);
-  } else {
-    toast('Email ready — just tap Send 📨');
-  }
-}
-
-function finishWorkEmail(scheduleLater) {
-  const notes = (wiz.notes || '').trim();
-  tasks.push({id: uid(), text: wiz.text, notes: notes, category: 'work', kind: 'todo',
-    createdAt: Date.now(), done: true, doneAt: Date.now(), emailedOnly: true, reminders: []});
-  save(); renderAll(); closeSheets();
-  sendWorkEmail(wiz.text, notes, scheduleLater);
+  toast((settings.emailApp || 'gmail') === 'gmail'
+    ? 'Tap Send — or ⋮ → "Schedule send" for later 📨'
+    : 'Tap Send — or long-press the arrow → "Send Later" 📨', 5000);
 }
 
 function finishPacking() {
-  packing.push({id: uid(), text: wiz.text, checked: false});
+  packing.push({id: uid(), text: wiz.text, notes: (wiz.notes || '').trim(), checked: false});
   save(); renderAll(); closeSheets();
   toast('Added to your Packing List 🧳');
 }
 
 function finishTask(due, remSpecs) {
+  const workOpts = wiz.category === 'work' ? (wiz.workOpts || []) : [];
+  const hidden = workOpts.length > 0 && !workOpts.includes('keep');
   const t = {
     id: uid(), text: wiz.text, notes: (wiz.notes || '').trim(), category: wiz.category, kind: wiz.kind,
-    createdAt: Date.now(), done: false, due: due, channels: wiz.channels.slice(),
+    createdAt: Date.now(), done: hidden, doneAt: hidden ? Date.now() : null,
+    emailedOnly: hidden && workOpts.includes('email'),
+    remindOnly: hidden && !workOpts.includes('email'),
+    due: due, channels: wiz.channels.slice(),
     reminders: remSpecs.filter(r => r.time > Date.now())
       .map(r => ({id: uid(), time: r.time, atDue: r.atDue, ntfyScheduled: false, dismissed: false}))
   };
@@ -1019,8 +1029,12 @@ function finishTask(due, remSpecs) {
       'From your list:\n\n• ' + t.text + (due ? '\nDue: ' + fmtDue(due) : '') + (t.notes ? '\n\n' + t.notes : ''));
   }
   renderAll(); closeSheets();
-  if (t.category === 'work' && (wiz.workOpts || []).includes('email')) {
-    sendWorkEmail(t.text, t.notes, wiz.emailWhen === 'later');
+  if (workOpts.includes('email')) {
+    sendWorkEmail(t.text, t.notes);
+    return;
+  }
+  if (t.remindOnly) {
+    toast('Push reminder set 🔔 (logged in Archive)');
     return;
   }
   const nPush = settings.ntfyTopic ? t.reminders.length : 0;
