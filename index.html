@@ -217,6 +217,12 @@
     font-family: inherit;
   }
   .task-input::placeholder { color: var(--muted); }
+  textarea.task-input { resize: none; min-height: 88px; margin-top: 10px; font-size: 15px; line-height: 1.45; display: block; }
+  .task-note {
+    font-size: 13.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; white-space: pre-wrap;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .task-note.expanded { -webkit-line-clamp: unset; }
 
   .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .choice-grid.one { grid-template-columns: 1fr; }
@@ -438,7 +444,7 @@ function scheduleNtfy(task, rem) {
     'Priority': 'high',
     'Tags': task.kind === 'bring' ? 'bell,package' : 'bell',
     'At': String(Math.round(rem.time / 1000))
-  }, task.text + atTime, () => { rem.ntfyScheduled = true; });
+  }, task.text + atTime + (task.notes ? '\n' + task.notes : ''), () => { rem.ntfyScheduled = true; });
 }
 
 /* scheduled emails ride ntfy's email bridge on a side topic (so they don't also push) */
@@ -448,7 +454,7 @@ function scheduleRemEmail(task, rem) {
     'Email': settings.selfEmail,
     'Title': 'Reminder: ' + task.text.replace(/[^\x20-\x7E]/g, '').trim(),
     'At': String(Math.round(rem.time / 1000))
-  }, task.text + (task.due ? '\nDue: ' + fmtDue(task.due) : ''), () => { rem.emailScheduled = true; });
+  }, task.text + (task.due ? '\nDue: ' + fmtDue(task.due) : '') + (task.notes ? '\n\n' + task.notes : ''), () => { rem.emailScheduled = true; });
 }
 function scheduleWorkEmail(task) {
   const es = task.emailSchedule;
@@ -457,7 +463,7 @@ function scheduleWorkEmail(task) {
     'Email': es.to,
     'Title': 'To-do: ' + task.text.replace(/[^\x20-\x7E]/g, '').trim(),
     'At': String(Math.round(es.time / 1000))
-  }, 'Reminder to future me:\n\n- ' + task.text + '\n\n(scheduled from my list app)', () => { es.scheduled = true; });
+  }, 'Reminder to future me:\n\n- ' + task.text + (task.notes ? '\n\n' + task.notes : '') + '\n\n(scheduled from my list app)', () => { es.scheduled = true; });
 }
 
 /* On every app open: schedule anything that is now within the 3-day window */
@@ -500,10 +506,12 @@ function taskPills(t) {
   return h;
 }
 
+const expandedNotes = new Set();
 function taskCard(t) {
   return '<div class="task-card" data-id="' + t.id + '">' +
     '<button class="check-circle ' + t.category + '" aria-label="Complete"></button>' +
     '<div class="task-body"><div class="task-text">' + esc(t.text) + '</div>' +
+    (t.notes ? '<div class="task-note' + (expandedNotes.has(t.id) ? ' expanded' : '') + '">' + esc(t.notes) + '</div>' : '') +
     '<div class="task-meta">' + taskPills(t) + '</div></div>' +
     '<button class="task-kebab" aria-label="Options">⋯</button></div>';
 }
@@ -615,7 +623,7 @@ $('#taskList').addEventListener('click', e => {
       r.time = d.getTime(); r.ntfyScheduled = false; scheduleNtfy(t, r); toast('Snoozed until tomorrow 9 AM');
     }
     if (act === 'emailme') {
-      mailto(settings.selfEmail, 'Reminder: ' + t.text, 'Reminder from your list:\n\n' + t.text + (t.due ? '\nDue: ' + fmtDue(t.due) : ''));
+      mailto(settings.selfEmail, 'Reminder: ' + t.text, 'Reminder from your list:\n\n' + t.text + (t.due ? '\nDue: ' + fmtDue(t.due) : '') + (t.notes ? '\n\n' + t.notes : ''));
       r.dismissed = true;
     }
     save(); renderTasks();
@@ -635,6 +643,9 @@ $('#taskList').addEventListener('click', e => {
     }, 420);
   } else if (e.target.classList.contains('task-kebab')) {
     openTaskMenu(t, 'task');
+  } else if (t.notes && e.target.closest('.task-body')) {
+    expandedNotes.has(t.id) ? expandedNotes.delete(t.id) : expandedNotes.add(t.id);
+    renderTasks();
   }
 });
 
@@ -672,6 +683,7 @@ function openEdit(item, type) {
   const pushWarn = isTask && (item.reminders || []).some(r => r.ntfyScheduled && !r.dismissed);
   $('#editSheet').innerHTML = '<div class="sheet-handle"></div><h2>Edit</h2>' +
     '<input class="task-input" id="editText" value="' + esc(item.text) + '">' +
+    (isTask ? '<textarea class="task-input" id="editNotes" placeholder="Notes (optional) — thoughts, ideas, details…">' + esc(item.notes || '') + '</textarea>' : '') +
     (isTask ?
       '<div class="field-label">Due date &amp; time — clear it for no date</div>' +
       '<input type="datetime-local" id="editWhen" value="' + (item.due ? toLocalInput(item.due) : '') + '">' +
@@ -689,6 +701,7 @@ $('#editSheet').addEventListener('click', e => {
   const txt = $('#editText').value.trim();
   if (txt) item.text = txt;
   if (type === 'task') {
+    item.notes = $('#editNotes').value.trim();
     const val = $('#editWhen').value;
     const newDue = val ? new Date(val).getTime() : null;
     const oldDue = item.due || null;
@@ -825,12 +838,14 @@ function drawWiz() {
   if (s === 'text') {
     b.innerHTML = '<h2>What is it?</h2>' +
       '<input class="task-input" id="wizText" placeholder="e.g. Return library books" value="' + esc(wiz.text || '') + '">' +
+      '<textarea class="task-input" id="wizNotes" placeholder="Notes (optional) — thoughts, ideas, details…">' + esc(wiz.notes || '') + '</textarea>' +
       '<div class="field-label">It\'s for…</div><div class="choice-grid">' +
       '<button class="choice-btn" data-choice="personal"><span class="ci">🏡</span>Personal</button>' +
       '<button class="choice-btn" data-choice="work"><span class="ci">💼</span>Work</button>' +
       '</div>';
-    const inp = $('#wizText');
+    const inp = $('#wizText'), nts = $('#wizNotes');
     inp.addEventListener('input', () => { wiz.text = inp.value; });
+    nts.addEventListener('input', () => { wiz.notes = nts.value; });
     setTimeout(() => inp.focus(), 250);
   }
 
@@ -983,16 +998,17 @@ function nextWiz() {
 
 /* ============ finishing moves ============ */
 function finishWorkEmail() {
-  tasks.push({id: uid(), text: wiz.text, category: 'work', kind: 'todo',
+  const notes = (wiz.notes || '').trim();
+  tasks.push({id: uid(), text: wiz.text, notes: notes, category: 'work', kind: 'todo',
     createdAt: Date.now(), done: true, doneAt: Date.now(), emailedOnly: true, reminders: []});
   save(); renderAll(); closeSheets();
   mailto(settings.workEmail, 'To-do: ' + wiz.text,
-    'Reminder to future me:\n\n• ' + wiz.text + '\n\n(sent from my list app)');
+    'Reminder to future me:\n\n• ' + wiz.text + (notes ? '\n\n' + notes : '') + '\n\n(sent from my list app)');
   toast('Email ready — just tap Send 📨');
 }
 
 function finishWorkEmailLater() {
-  const t = {id: uid(), text: wiz.text, category: 'work', kind: 'todo',
+  const t = {id: uid(), text: wiz.text, notes: (wiz.notes || '').trim(), category: 'work', kind: 'todo',
     createdAt: Date.now(), done: true, doneAt: Date.now(), emailedOnly: true, reminders: [],
     emailSchedule: {to: settings.workEmail, time: new Date(wiz.whenStr).getTime(), scheduled: false}};
   tasks.push(t);
@@ -1010,7 +1026,7 @@ function finishPacking() {
 
 function finishTask(due, remSpecs) {
   const t = {
-    id: uid(), text: wiz.text, category: wiz.category, kind: wiz.kind,
+    id: uid(), text: wiz.text, notes: (wiz.notes || '').trim(), category: wiz.category, kind: wiz.kind,
     createdAt: Date.now(), done: false, due: due, channels: wiz.channels.slice(),
     reminders: remSpecs.filter(r => r.time > Date.now())
       .map(r => ({id: uid(), time: r.time, atDue: r.atDue, ntfyScheduled: false, emailScheduled: false, dismissed: false}))
@@ -1023,7 +1039,7 @@ function finishTask(due, remSpecs) {
   });
   if (wiz.channels.includes('emailnow') && (t.reminders.length || due)) {
     mailto(settings.selfEmail, 'Reminder: ' + t.text,
-      'From your list:\n\n• ' + t.text + (due ? '\nDue: ' + fmtDue(due) : ''));
+      'From your list:\n\n• ' + t.text + (due ? '\nDue: ' + fmtDue(due) : '') + (t.notes ? '\n\n' + t.notes : ''));
   }
   renderAll(); closeSheets();
   const nPush = settings.ntfyTopic ? t.reminders.length : 0;
