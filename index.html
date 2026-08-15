@@ -452,9 +452,10 @@ function scheduleNtfy(task, rem) {
    Includes archived "email-only" work items — their reminders still fire. */
 function sweepNtfy() {
   tasks.forEach(t => {
-    if (!t.done || t.emailedOnly || t.remindOnly) (t.reminders || []).forEach(r => {
-      if (!r.dismissed && r.time > Date.now() && !r.ntfyScheduled) scheduleNtfy(t, r);
-    });
+    if ((!t.done || t.emailedOnly || t.remindOnly) && (t.channels || ['push']).includes('push'))
+      (t.reminders || []).forEach(r => {
+        if (!r.dismissed && r.time > Date.now() && !r.ntfyScheduled) scheduleNtfy(t, r);
+      });
   });
 }
 
@@ -598,10 +599,11 @@ $('#taskList').addEventListener('click', e => {
     const r = (t.reminders || []).find(x => x.id === dueItem.dataset.rid);
     const act = e.target.dataset.act;
     if (act === 'dismiss') r.dismissed = true;
-    if (act === 'snooze1h') { r.time = Date.now() + 3600000; r.ntfyScheduled = false; scheduleNtfy(t, r); toast('Snoozed 1 hour'); }
+    const canPush = (t.channels || ['push']).includes('push');
+    if (act === 'snooze1h') { r.time = Date.now() + 3600000; r.ntfyScheduled = false; if (canPush) scheduleNtfy(t, r); toast('Snoozed 1 hour'); }
     if (act === 'snoozeTom') {
       const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
-      r.time = d.getTime(); r.ntfyScheduled = false; scheduleNtfy(t, r); toast('Snoozed until tomorrow 9 AM');
+      r.time = d.getTime(); r.ntfyScheduled = false; if (canPush) scheduleNtfy(t, r); toast('Snoozed until tomorrow 9 AM');
     }
     if (act === 'emailme') {
       mailto(settings.selfEmail, 'Reminder: ' + t.text, 'Reminder from your list:\n\n' + t.text + (t.due ? '\nDue: ' + fmtDue(t.due) : '') + (t.notes ? '\n\n' + t.notes : ''));
@@ -699,7 +701,7 @@ $('#editSheet').addEventListener('click', e => {
       }
       item.due = newDue;
       item.reminders = (item.reminders || []).filter(r => r.time > Date.now());
-      item.reminders.forEach(r => scheduleNtfy(item, r));
+      if ((item.channels || ['push']).includes('push')) item.reminders.forEach(r => scheduleNtfy(item, r));
     }
   }
   save(); renderAll(); closeSheets(); toast('Saved ✓');
@@ -818,8 +820,19 @@ function channelChips() {
   return '<div class="field-label">How should I remind you?</div><div class="chips" id="chanChips">' +
     '<button class="chip-opt' + (wiz.channels.includes('push') ? ' selected' : '') + '" data-chan="push">📲 Push notification</button>' +
     '<button class="chip-opt' + (wiz.channels.includes('emailnow') ? ' selected' : '') + '" data-chan="emailnow">✉️ Email me a copy</button>' +
-    '</div><p class="hint">Push arrives via the ntfy app even when this app is closed. The email option opens a pre-filled email right away — send it now, or ' + schedHow + ' to have it arrive at the reminder time. Everything always shows here in the app too.</p>' +
-    '<p class="hint" id="pushWarn" style="display:none;color:var(--warn)">⚠️ This reminder is more than 3 days away — push can only be pre-scheduled 3 days ahead, so the app will arm it automatically the next time you open it within 3 days of the reminder. Just open the app every couple of days and it\'ll fire on time.</p>';
+    '</div><p class="hint">Push arrives via the ntfy app even when this app is closed. The email option opens a pre-filled email right away — send it now, or ' + schedHow + ' to have it arrive at the reminder time. Everything always shows here in the app too.</p>';
+}
+
+function warnHtml() {
+  return '<p class="hint" id="pushWarn" style="display:none;color:var(--warn)">⚠️ This reminder is more than 3 days away — push can only be pre-scheduled 3 days ahead, so the app will arm it automatically the next time you open it within 3 days of the reminder. Just open the app every couple of days and it\'ll fire on time.</p>';
+}
+
+function workSummaryHtml() {
+  const parts = [];
+  if (wiz.workOpts.includes('keep')) parts.push('📋 stays in your list');
+  if (wiz.workOpts.includes('push')) parts.push('🔔 push notification');
+  if (wiz.workOpts.includes('email')) parts.push('📨 email to ' + esc(settings.workEmail));
+  return '<p class="hint">From your earlier picks: ' + parts.join(' · ') + '</p>';
 }
 
 function remTimes() {
@@ -857,7 +870,7 @@ function drawWiz() {
     b.innerHTML = '<h2>Where should it go?</h2><p class="sub">Pick one or both.</p><div class="choice-grid one">' +
       '<button class="choice-btn' + (wiz.workOpts.includes('keep') ? ' selected' : '') + '" data-wopt="keep"><span class="ci">📋</span>Keep it in my to-do list<small>It stays here and you check it off like anything else</small></button>' +
       '<button class="choice-btn' + (wiz.workOpts.includes('email') ? ' selected' : '') + '" data-wopt="email"><span class="ci">📨</span>Email my work address<small>Opens a pre-filled email to ' + esc(settings.workEmail) + '. Reminder: Gmail\'s ⋮ → "Schedule send" can deliver it any time later.</small></button>' +
-      '<button class="choice-btn' + (wiz.workOpts.includes('push') ? ' selected' : '') + '" data-wopt="push"><span class="ci">🔔</span>Just push-remind me<small>A notification at a time you pick — without adding it to the list</small></button>' +
+      '<button class="choice-btn' + (wiz.workOpts.includes('push') ? ' selected' : '') + '" data-wopt="push"><span class="ci">🔔</span>Push-remind me<small>A notification at a time you pick</small></button>' +
       '</div>' + wizNav('text', 'Next', !wiz.workOpts.length);
     $$('#wizardBody [data-wopt]').forEach(btn => btn.addEventListener('click', () => {
       const o = btn.dataset.wopt;
@@ -880,7 +893,7 @@ function drawWiz() {
       '<p class="sub">Pick the moment you\'ll need "' + esc(wiz.text) + '" in hand.</p>' +
       '<div class="field-label">Remind me at</div>' +
       '<input type="datetime-local" id="wizWhen" value="' + (wiz.whenStr || '') + '">' +
-      channelChips() +
+      channelChips() + warnHtml() +
       wizNav('personalKind', 'Set reminder', !wiz.whenStr);
     bindWhen(); bindChans(); updatePushWarn();
   }
@@ -908,7 +921,7 @@ function drawWiz() {
       '<div class="chips" id="advChips">' +
       ADV_OPTS.map(o => '<button class="chip-opt' + (wiz.advance.includes(o.id) ? ' selected' : '') + '" data-adv="' + o.id + '">' + o.label + '</button>').join('') +
       '</div>' +
-      channelChips() +
+      (wiz.category === 'work' ? workSummaryHtml() : channelChips()) + warnHtml() +
       wizNav('duePick', 'Add task', !wiz.advance.length);
     $('#advChips').addEventListener('click', e => {
       const btn = e.target.closest('[data-adv]'); if (!btn) return;
@@ -975,6 +988,8 @@ function nextWiz() {
   if (s === 'workDest') {
     if (!wiz.workOpts.length) return;
     wiz.kind = 'todo';
+    /* destination screen is the single source of truth for channels */
+    wiz.channels = wiz.workOpts.includes('push') ? ['push'] : [];
     /* a push reminder needs a time, so skip the "due date?" question */
     wiz.step = wiz.workOpts.includes('push') ? 'duePick' : 'hasDue';
     drawWiz();
@@ -1023,7 +1038,7 @@ function finishTask(due, remSpecs) {
   };
   tasks.push(t);
   save();
-  t.reminders.forEach(r => scheduleNtfy(t, r));
+  if (t.channels.includes('push')) t.reminders.forEach(r => scheduleNtfy(t, r));
   if (wiz.channels.includes('emailnow') && (t.reminders.length || due)) {
     mailto(settings.selfEmail, 'Reminder: ' + t.text,
       'From your list:\n\n• ' + t.text + (due ? '\nDue: ' + fmtDue(due) : '') + (t.notes ? '\n\n' + t.notes : ''));
